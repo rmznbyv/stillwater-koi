@@ -1,26 +1,38 @@
 # Stillwater Koi
 
-An interactive koi pond for Apple silicon Macs. Move the pointer to send ripples across the water, click to feed the fish, or let the pond run behind your desktop icons as an animated wallpaper.
+**An interactive koi pond and live wallpaper for Apple silicon Macs.** Move your pointer to send ripples across the water, click to feed the fish, or let the pond swim behind your desktop icons.
 
-![Stillwater Koi in the Sakura Garden theme](assets/pond-preview.jpg)
+![Koi and lily pads rendered in green, cyan, and amber ASCII characters](assets/ascii-pro.png)
+
+*ASCII Pro rendering in the Emerald Forest theme. Press **A** to cycle through styles.*
+
+[Build for macOS](#build-and-run-on-macos) · [Controls](#controls) · [Memory and performance](#memory-and-performance) · [Windows and Linux](#windows-and-linux)
+
+## Make the pond your own
+
+- **Seven art styles.** Choose Cinematic, ASCII Pro, Pixel Art, Japanese Ink, Watercolor, Neon, or Minimal Zen.
+- **Seven garden themes.** Explore Sakura Garden, Emerald Forest, Moonlight, Autumn Kyoto, Winter Silence, Cyber Zen, and Bioluminescence. Themes set the season and lighting, and you can change the art style independently.
+- **A living pond.** Keep up to 30 fish, tune the water, sun, and wind, and turn on procedural ambience. The day-night cycle can follow your Mac’s clock.
+- **Window, full screen, or wallpaper.** Press **W** to move the pond behind your desktop icons, then click **Koi ↗** in the menu bar to bring it back.
 
 ## Build and run on macOS
 
 The app was verified on an Apple M2 running macOS 27.0. Intel Macs and older macOS versions have yet to be verified.
 
-From the repository root, with [Rust 1.85 or later](https://rustup.rs/) and [Homebrew](https://brew.sh/) installed:
+Install Rust 1.85 or later, Homebrew, and the Xcode Command Line Tools. Run `xcode-select --install` if the Command Line Tools are missing, then let the installer finish. [Rust](https://rustup.rs/) · [Homebrew](https://brew.sh/)
 
 ```sh
-xcode-select --install   # Skip if the Command Line Tools are already installed
+git clone https://github.com/rmznbyv/stillwater-koi.git
+cd stillwater-koi
 brew install raylib
 export RAYLIB_LIB="$(brew --prefix raylib)/lib"
 ./scripts/package-macos.sh
 open "dist/Stillwater Koi.app"
 ```
 
-Wait for the Command Line Tools installer to finish before building. The build links raylib statically and expects `libraylib.a` in `RAYLIB_LIB`. The tested raylib version is 6.2. The script creates and ad-hoc signs a local app bundle. For a quick development launch, run `cargo run --release --locked`.
+The packaging script builds and ad-hoc signs `dist/Stillwater Koi.app`. It expects `libraylib.a` in `RAYLIB_LIB` and was tested with raylib 6.2. For a quick development launch, run `cargo run --release --locked`.
 
-The first launch opens Sakura Garden in the Cinematic style with five fish, offline weather, and muted audio.
+On first launch, you’ll see Sakura Garden in Cinematic style with five fish, offline weather, and muted audio. Press **Tab** to open settings.
 
 ## Controls
 
@@ -36,9 +48,9 @@ The first launch opens Sakura Garden in the Cinematic style with five fish, offl
 | **W** or **⌘D** | Toggle wallpaper mode. Use **Koi ↗** in the macOS menu bar to restore the window. |
 | **Esc** | Close settings if open. Press again to quit. |
 
-The settings panel offers seven themes and seven art styles, including Japanese Ink, Watercolor, and Pixel Art. Choose 1–30 fish, adjust the water, sunlight, wind, and ambience, or set a 30, 60, or 120 FPS target. The simulation uses a 60 Hz physics step. The day-night cycle runs in 96 seconds by default and can follow the Mac’s clock instead.
+## Weather and saved settings
 
-Dynamic weather works offline. Selecting **Baku · Open-Meteo** requests precipitation and wind for fixed Baku coordinates every 15 minutes and falls back to the offline cycle if the request fails. The app uses no device location. Settings and pond progress are saved locally. [Open-Meteo API documentation](https://open-meteo.com/en/docs)
+Dynamic weather runs offline by default. The optional **Baku · Open-Meteo** setting fetches precipitation and wind for fixed coordinates in Baku every 15 minutes and falls back to the offline cycle if a request fails. The app never requests device location. Settings and pond progress are saved locally. [Open-Meteo API documentation](https://open-meteo.com/en/docs)
 
 ## Memory and performance
 
@@ -48,9 +60,9 @@ Dynamic weather works offline. Selecting **Baku · Open-Meteo** requests precipi
 | macOS peak memory footprint | **121.4 MiB** |
 | Average rendering rate during the smoke run | **55.9 FPS** |
 
-These figures come from one 240-frame release smoke test on an Apple M2 Mac with 16 GiB of unified memory and macOS 27.0. The test exercises multiple styles, up to 30 fish, wallpaper mode, and a muted audio stream. The two memory figures come from different macOS accounting metrics and should be read independently. Resolution, selected settings, and workload can change the result.
+Measured in a 240-frame release smoke test on an Apple M2 with 16 GiB of unified memory and macOS 27.0. The run exercised multiple styles, up to 30 fish, wallpaper mode, and muted audio. RSS and peak footprint are separate macOS memory metrics. Results vary with resolution and settings.
 
-To repeat the measurement after building the app:
+The renderer offers 30, 60, and 120 FPS targets. The simulation runs at a fixed 60 Hz physics step. To reproduce the measurement, build the app and run:
 
 ```sh
 /usr/bin/time -l "dist/Stillwater Koi.app/Contents/MacOS/stillwater-koi" --smoke 240
@@ -58,19 +70,18 @@ To repeat the measurement after building the app:
 
 ## Windows and Linux
 
-The full app currently runs on macOS. Its renderer uses Apple Metal, and its window, settings panel, and wallpaper mode use macOS APIs. Native Windows and Linux builds would need a cross-platform renderer such as wgpu, a window and settings layer, and separate desktop integration for each platform. [Apple Metal documentation](https://developer.apple.com/documentation/metal)
+A native Windows or Linux port would need to replace the Apple Metal renderer and the macOS window, settings, and wallpaper integrations. To use the graphical app from either platform today, launch it on an Apple silicon Mac and connect with a remote desktop client. [Apple Metal documentation](https://developer.apple.com/documentation/metal)
 
-- **Use a Mac remotely.** Build and launch the app on an Apple silicon Mac, then connect to that Mac with a remote desktop client from Windows or Linux. The pond renders on the Mac.
-- **Run the simulation tests locally.** With Rust and its platform linker installed, run the commands below from the repository root. They exercise the fish simulation without the window, audio, or graphics stack.
+You can run the Rust simulation tests directly on either system with Rust 1.85 or later and a platform linker. Run them from the repository root.
 
-On Windows (PowerShell):
+**Windows (PowerShell)**
 
 ```powershell
 rustc --edition=2024 --test src/pond.rs -o pond-tests.exe
 .\pond-tests.exe
 ```
 
-On Linux:
+**Linux**
 
 ```sh
 rustc --edition=2024 --test src/pond.rs -o /tmp/stillwater-koi-pond-tests
