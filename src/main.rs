@@ -30,6 +30,9 @@ struct Settings {
     hour: f32,
     precip: f32,
     wind_now: f32,
+    pan_x: f32,
+    pan_y: f32,
+    dragging: i32,
 }
 unsafe extern "C" {
     fn startGarden(code: *const c_char, mode: i32) -> bool;
@@ -39,6 +42,7 @@ unsafe extern "C" {
         forces: *const f32,
         params: *const f32,
         steps: i32,
+        shift: *const f32,
         raw: *mut u8,
     ) -> bool;
     fn readFish(data: *mut f64, capacity: i32) -> i32;
@@ -116,6 +120,8 @@ fn main() -> io::Result<()> {
     let mut last = Instant::now();
     let start = last;
     let mut saved = last;
+    let mut camera = [0.0_f64; 2];
+    let mut view = [0.0_f64; 2];
     let mut cursor = Point::new(-1., -1.);
     let mut last_touch = -1.;
     let mut since = -1.;
@@ -131,6 +137,7 @@ fn main() -> io::Result<()> {
             now.duration_since(last).as_secs_f32().min(0.066)
         };
         last = now;
+        let mut shift = Point::new(0., 0.);
         if !raw {
             unsafe { events(&mut cfg, if smoke { i as i32 + 1 } else { 0 }) }
             if cfg.quit != 0 {
@@ -142,8 +149,33 @@ fn main() -> io::Result<()> {
             if smoke && i == 67 {
                 assert_eq!(cfg.desktop, 0);
             }
+            camera[0] += f64::from(cfg.pan_x);
+            camera[1] += f64::from(cfg.pan_y);
+            // Move the view in whole water-grid cells so GPU ripples can be copied exactly.
+            let next = camera.map(|n| (n * 0.5).round() * 2.);
+            shift = Point::new((next[0] - view[0]) as f32, (next[1] - view[1]) as f32);
+            view = next;
+            if smoke {
+                match i {
+                    120 => assert!(
+                        view[0] > 600. && cfg.press == 0,
+                        "Drag should pan without feeding"
+                    ),
+                    123 => assert_eq!(view, [0., 0.], "Reverse drag should return to the start"),
+                    126 => assert_eq!(cfg.press, 1, "Click should feed"),
+                    _ => {}
+                }
+            }
+            if shift.x != 0. || shift.y != 0. {
+                pond.shift_view(shift);
+                cursor.x = -1.;
+            }
             let p = Point::new(cfg.x, cfg.y);
-            if cfg.desktop == 0 && (0.0..1000.).contains(&p.x) && (0.0..720.).contains(&p.y) {
+            if cfg.desktop == 0
+                && (cfg.dragging == 0 || cfg.press != 0)
+                && (0.0..1000.).contains(&p.x)
+                && (0.0..720.).contains(&p.y)
+            {
                 if cfg.press != 0
                     || cfg.paused == 0
                         && cursor.x >= 0.
@@ -229,7 +261,7 @@ fn main() -> io::Result<()> {
         } else {
             audio = None;
         }
-        pond.render(&mut atlas, day, wind);
+        pond.render(&mut atlas, day, wind, view);
         let food = pond.food.unwrap_or(Point::new(-1., -1.));
         let params = [
             t,
@@ -245,9 +277,9 @@ fn main() -> io::Result<()> {
             wind,
             cfg.style as f32,
             cfg.desktop as f32,
-            0.,
-            0.,
-            0.,
+            view[0] as f32,
+            view[1] as f32,
+            f32::from(pond.food.is_some()),
         ];
         if !unsafe {
             renderFrame(
@@ -255,6 +287,7 @@ fn main() -> io::Result<()> {
                 forces.as_ptr(),
                 params.as_ptr(),
                 steps,
+                [shift.x * 0.5, shift.y * 0.5].as_ptr(),
                 if raw {
                     rgba.as_mut_ptr()
                 } else {

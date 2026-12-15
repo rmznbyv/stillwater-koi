@@ -1,6 +1,6 @@
 # Stillwater Koi
 
-**An interactive koi pond and live wallpaper for Apple silicon Macs.** Move your pointer to send ripples across the water, click to feed the fish, or let the pond swim behind your desktop icons.
+**An interactive koi pond and live wallpaper for Apple silicon Macs.** Move your pointer to send ripples across the water, click to feed the fish, drag to explore the pond, or let the pond swim behind your desktop icons.
 
 **[Download v4.0.0 DMG for macOS · Apple silicon](https://github.com/rmznbyv/stillwater-koi/releases/download/v4.0.0/Stillwater-Koi-v4.0.0-macOS-arm64.dmg)** · [Release notes and SHA-256 checksum](https://github.com/rmznbyv/stillwater-koi/releases/tag/v4.0.0)
 
@@ -52,6 +52,7 @@ On first launch, you’ll see Sakura Garden in Cinematic style with five fish, o
 | --- | --- |
 | **Tab** or **H** | Toggle settings. Drag the panel by its header to move it. |
 | **Pointer movement** or **left click** | Create ripples. A click also drops food. |
+| **Left drag** | Pan across the pond in window or full-screen mode. Explore in any direction and return to the same foliage. |
 | **A** / **S** | Cycle through art styles or seasons. |
 | **N** / **R** | Toggle moonlight or switch between clear and wet weather. |
 | **M** | Toggle audio between muted and 50%. |

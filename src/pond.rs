@@ -4,6 +4,10 @@ pub const WIDTH: usize = 1250;
 pub const HEIGHT: usize = 900;
 pub const W: usize = 500;
 pub const H: usize = 360;
+const WATER_WIDTH: f32 = (W * 2) as f32;
+const WATER_HEIGHT: f32 = (H * 2) as f32;
+// Leave room for the full body to exit before bringing a fish in from the opposite side.
+const FISH_MARGIN: f32 = 300.;
 fn phase(time: f64, rate: f64) -> f32 {
     (time * rate).rem_euclid(std::f64::consts::TAU) as f32
 }
@@ -91,6 +95,27 @@ impl Fish {
             beat: kind as f32,
         }
     }
+    fn shift_view(&mut self, shift: Point) {
+        let head = self.trail[0];
+        let wrap = |pos: f32, extent: f32| {
+            if (-FISH_MARGIN..extent + FISH_MARGIN).contains(&pos) {
+                pos
+            } else {
+                (pos + FISH_MARGIN).rem_euclid(extent + 2. * FISH_MARGIN) - FISH_MARGIN
+            }
+        };
+        let dx = wrap(head.x - shift.x, WATER_WIDTH) - head.x;
+        let dy = wrap(head.y - shift.y, WATER_HEIGHT) - head.y;
+        for p in self
+            .trail
+            .iter_mut()
+            .chain(&mut self.spine)
+            .chain([&mut self.min, &mut self.max])
+        {
+            p.x += dx;
+            p.y += dy;
+        }
+    }
     fn swim(&mut self, t: f32, dt: f32, heads: &[Point], food: Option<Point>) {
         let k = self.kind as f32;
         let p = self.trail[0];
@@ -128,8 +153,10 @@ impl Fish {
         self.beat += dt * (1.3 + self.speed * 0.031);
         self.depth = 0.96 - 0.44 * (0.5 + 0.5 * (t * 0.35 + k * 2. - 1.5).sin()).powi(4);
         self.trail[0] = Point::new(
-            (p.x + dt * self.speed * self.angle.cos()).clamp(2., 998.),
-            (p.y + dt * self.speed * self.angle.sin()).clamp(2., 718.),
+            (p.x + dt * self.speed * self.angle.cos())
+                .clamp(-FISH_MARGIN, WATER_WIDTH + FISH_MARGIN),
+            (p.y + dt * self.speed * self.angle.sin())
+                .clamp(-FISH_MARGIN, WATER_HEIGHT + FISH_MARGIN),
         );
         self.spine[0] = self.trail[0];
         self.min = self.spine[0];
@@ -533,6 +560,12 @@ impl Pond {
     pub fn forces(&self, field: &mut [f32], since: f64) {
         field.fill(0.);
         let mut inject = |p: Point, r: i32, force: f32| {
+            let margin = 2. * (r + 1) as f32;
+            if !(-margin..WATER_WIDTH + margin).contains(&p.x)
+                || !(-margin..WATER_HEIGHT + margin).contains(&p.y)
+            {
+                return;
+            }
             let x = (p.x * 0.5) as i32;
             let y = (p.y * 0.5) as i32;
             for j in -r..=r {
@@ -588,6 +621,16 @@ impl Pond {
             born: self.time,
         });
     }
+    pub fn shift_view(&mut self, shift: Point) {
+        let slide = |p: Point| Point::new(p.x - shift.x, p.y - shift.y);
+        for fish in &mut self.fish {
+            fish.shift_view(shift);
+        }
+        self.food = self.food.map(slide);
+        for ring in &mut self.rings {
+            ring.center = slide(ring.center);
+        }
+    }
     pub fn step(&mut self, dt: f32) {
         self.time += dt as f64;
         let heads: Vec<_> = self.fish.iter().map(|f| f.trail[0]).collect();
@@ -597,12 +640,15 @@ impl Pond {
                 self.food = None;
             }
         }
+        let visible_food = self
+            .food
+            .filter(|p| (0.0..WATER_WIDTH).contains(&p.x) && (0.0..WATER_HEIGHT).contains(&p.y));
         for f in &mut self.fish {
-            f.swim(self.time as f32, dt, &heads, self.food)
+            f.swim(self.time as f32, dt, &heads, visible_food)
         }
         self.rings.retain(|r| self.time - r.born < 2.7);
     }
-    pub fn render(&self, pixels: &mut [u8], day: f32, breeze: f32) {
+    pub fn render(&self, pixels: &mut [u8], day: f32, breeze: f32, view: [f64; 2]) {
         let t = self.time;
         let sway = [phase(t, 0.77), phase(t, 0.91), day];
         let wind = phase(t, 0.98);
@@ -634,29 +680,86 @@ impl Pond {
                     }
                 });
             }
-            for y in 0..H {
-                for x in 0..W {
-                    if x > 175 && x < 362 {
-                        continue;
-                    }
-                    let p = Point::new(x as f32 * 2., y as f32 * 2.);
-                    let grain = noise(x as u32, y as u32);
-                    for l in &LILIES {
-                        if (p.x - l.x).abs() > l.radius + 14. || (p.y - l.y).abs() > l.radius + 14.
-                        {
-                            continue;
-                        }
-                        let (c, a) = l.sample(p, sway, [0.; 3], grain);
+            let mut draw_lily = |lily: &Lily, world: [f64; 2]| {
+                let local = Lily {
+                    x: 0.,
+                    y: 0.,
+                    ..*lily
+                };
+                let cx = world[0] - view[0];
+                let cy = world[1] - view[1];
+                let margin = f64::from(local.radius + 14.);
+                let left = ((cx - margin) * 0.5).floor() as usize;
+                let top = ((cy - margin) * 0.5).floor() as usize;
+                let right = (((cx + margin) * 0.5).ceil() as usize).min(W);
+                let bottom = (((cy + margin) * 0.5).ceil() as usize).min(H);
+                for y in top..bottom {
+                    for x in left..right {
+                        let p = Point::new(
+                            (view[0] + x as f64 * 2. - world[0]) as f32,
+                            (view[1] + y as f64 * 2. - world[1]) as f32,
+                        );
+                        let grain = noise(
+                            (view[0] as i64 / 2 + x as i64) as u32,
+                            (view[1] as i64 / 2 + y as i64) as u32,
+                        );
+                        let (c, a) = local.sample(p, sway, [0.; 3], grain);
                         if a > 0. {
                             put(plants, x, y, c, 1.);
                         }
                     }
-                    if y < 218 {
-                        for b in &self.branches {
-                            if let Some(c) = b.sample(p, wind, grain, breeze) {
-                                put(plants, x, y, c, 1.);
-                                break;
-                            }
+                }
+            };
+            for lily in &LILIES {
+                draw_lily(lily, [f64::from(lily.x), f64::from(lily.y)]);
+            }
+            // Generate by world cell, including a margin for leaves crossing the view edge.
+            const CELL: f64 = 240.;
+            let cells = |start: f64, length: f64| {
+                (((start - 90.) / CELL).floor() as i64)
+                    ..=(((start + length + 90.) / CELL).floor() as i64)
+            };
+            for j in cells(view[1], 720.) {
+                for i in cells(view[0], 1000.) {
+                    let x = i as u32;
+                    let y = j as u32;
+                    let density = noise((i.div_euclid(3)) as u32, (j.div_euclid(3)) as u32);
+                    if noise(x, y) > 0.28 + 0.55 * density {
+                        continue;
+                    }
+                    let world = [
+                        (i as f64 + f64::from(noise(x.wrapping_add(71), y))) * CELL,
+                        (j as f64 + f64::from(noise(x, y.wrapping_add(97)))) * CELL,
+                    ];
+                    if (-85.0..1085.).contains(&world[0]) && (-85.0..805.).contains(&world[1]) {
+                        continue;
+                    }
+                    let seed = noise(x.wrapping_add(13), y.wrapping_sub(47));
+                    let lily = Lily {
+                        x: 0.,
+                        y: 0.,
+                        radius: 25. + seed * 42.,
+                        split: seed * std::f32::consts::TAU,
+                        flower: if seed > 0.59 { 14. + seed * 16. } else { 0. },
+                    };
+                    draw_lily(&lily, world);
+                }
+            }
+            let top = (-view[1] * 0.5) as usize;
+            let bottom = ((436. - view[1]) * 0.5) as usize;
+            let left = ((-125. - view[0]) * 0.5) as usize;
+            let right = ((1150. - view[0]) * 0.5) as usize;
+            for y in top..bottom.min(H) {
+                for x in left..right.min(W) {
+                    let p = Point::new(
+                        (view[0] + x as f64 * 2.) as f32,
+                        (view[1] + y as f64 * 2.) as f32,
+                    );
+                    let grain = noise((p.x * 0.5) as i64 as u32, (p.y * 0.5) as u32);
+                    for b in &self.branches {
+                        if let Some(c) = b.sample(p, wind, grain, breeze) {
+                            put(plants, x, y, c, 1.);
+                            break;
                         }
                     }
                 }
@@ -671,6 +774,48 @@ fn put(buf: &mut [u8], x: usize, y: usize, c: Color, a: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn panning_moves_fish_food_and_rings_with_the_water() {
+        let mut pond = Pond::new();
+        pond.step(0.);
+        pond.touch(Point::new(30., 60.), true);
+        let head = pond.fish[0].trail[0];
+        let tail = pond.fish[0].spine[15];
+        pond.shift_view(Point::new(80., -40.));
+        assert!(pond.fish[0].trail[0].distance(Point::new(head.x - 80., head.y + 40.)) < 0.001);
+        assert!(pond.fish[0].spine[15].distance(Point::new(tail.x - 80., tail.y + 40.)) < 0.001);
+        assert!(pond.food.unwrap().distance(Point::new(-50., 100.)) < 0.001);
+        assert!(pond.rings[0].center.distance(Point::new(-50., 100.)) < 0.001);
+        pond.shift_view(Point::new(-80., 40.));
+        assert!(pond.food.unwrap().distance(Point::new(30., 60.)) < 0.001);
+    }
+
+    #[test]
+    fn foliage_stays_in_world_coordinates() {
+        let pond = Pond::new();
+        let mut first = vec![0; W * H * 8];
+        let mut shifted = vec![0; W * H * 8];
+        pond.render(&mut first, 0.7, 1., [1520., -1300.]);
+        pond.render(&mut shifted, 0.7, 1., [1640., -1300.]);
+        let atlas_start = W * H * 4;
+        let overlap = 60 * 4;
+        assert!(
+            shifted[atlas_start..]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| p[3] > 0)
+        );
+        for y in 0..H {
+            let start = atlas_start + y * W * 4;
+            let end = start + W * 4;
+            assert!(
+                first[start + overlap..end] == shifted[start..end - overlap],
+                "row {y}"
+            );
+        }
+    }
+
     #[test]
     fn restore_school_and_wake() {
         let mut p = Pond::new();

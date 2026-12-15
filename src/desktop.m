@@ -66,8 +66,12 @@ typedef struct {
  int theme,style,weather,count,water,light,wind,volume,clock,fps,season,night;
  int paused,desktop,press,quit;
  float x,y,hour,precip,windNow;
+ float panX,panY;
+ int dragging;
 } Settings;
-static Settings cfg={0,0,0,5,65,70,50,0,0,1,0,0,0,0,0,0,-1,-1,0,-1,0};
+static Settings cfg={0,0,0,5,65,70,50,0,0,1,0,0,0,0,0,0,-1,-1,0,-1,0,0,0,0};
+static NSPoint dragStart,dragLast,clickPoint;
+static BOOL tracking,dragged;
 static NSArray<NSArray*> *items;
 static NSMutableArray<NSControl*> *controls;
 static NSMutableArray<NSTextField*> *values;
@@ -235,7 +239,7 @@ bool startGarden(const char *code,int mode){
     [NSApp finishLaunching];
     pond=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,1100,792) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
     pond.releasedWhenClosed=NO;pond.delegate=controller;
-    pond.title=@"Stillwater Koi    ·    Tab  Settings";
+    pond.title=@"Stillwater Koi    ·    Drag to explore    ·    Tab Settings";
     pond.minSize=NSMakeSize(500,380);
     pond.acceptsMouseMovedEvents=YES;[pond center];
     if(!startGPU(code,pond.contentView))return false;
@@ -281,14 +285,55 @@ static BOOL key(NSEvent *e){
     else return NO;
     refresh();saveSettings();return YES;
 }
+static void postPondMouse(NSEventType type,CGFloat x) {
+    NSRect bounds=pond.contentView.bounds;
+    NSPoint p=[pond.contentView convertPoint:NSMakePoint(bounds.size.width*x,NSMidY(bounds)) toView:nil];
+    [NSApp postEvent:[NSEvent mouseEventWithType:type location:p modifierFlags:0
+        timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:pond.windowNumber
+        context:nil eventNumber:0 clickCount:1 pressure:1] atStart:NO];
+}
 void events(Settings *result,int test){
  @autoreleasepool{
     cfg.press=0;
+    cfg.panX=cfg.panY=0;
+    if(active||!pond.isKeyWindow)tracking=NO;
+    if(test==121||test==124){
+        BOOL reverse=test==124;
+        postPondMouse(NSEventTypeLeftMouseDown,reverse?.15:.85);
+        postPondMouse(NSEventTypeLeftMouseDragged,reverse?.85:.15);
+        postPondMouse(NSEventTypeLeftMouseUp,reverse?.85:.15);
+    }
+    if(test==127){
+        postPondMouse(NSEventTypeLeftMouseDown,.5);
+        postPondMouse(NSEventTypeLeftMouseUp,.5);
+    }
+    NSRect bounds=pond.contentView.bounds;
+    CGFloat inputScale=MAX(.001,MIN(bounds.size.width/1000.,bounds.size.height/720.));
     for(NSEvent *e;(e=[NSApp nextEventMatchingMask:NSEventMaskAny untilDate:NSDate.distantPast inMode:NSDefaultRunLoopMode dequeue:YES]);){
         if(e.type==NSEventTypeKeyDown&&key(e))continue;
-        if(e.type==NSEventTypeLeftMouseDown&&e.window==pond&&!active){
+        if(e.type==NSEventTypeLeftMouseDown){
             NSPoint pt=[pond.contentView convertPoint:e.locationInWindow fromView:nil];
-            if(NSPointInRect(pt,pond.contentView.bounds)){cfg.press=1;cfg.paused=0;}
+            NSRect water=NSMakeRect(NSMidX(bounds)-500*inputScale,NSMidY(bounds)-360*inputScale,
+                                    1000*inputScale,720*inputScale);
+            tracking=e.window==pond&&!active&&NSPointInRect(pt,water);
+            dragged=NO;
+            dragStart=dragLast=pt;
+        }else if(tracking&&e.window==pond&&!active&&
+                 (e.type==NSEventTypeLeftMouseDragged||e.type==NSEventTypeLeftMouseUp)){
+            NSPoint pt=[pond.contentView convertPoint:e.locationInWindow fromView:nil];
+            if(hypot(pt.x-dragStart.x,pt.y-dragStart.y)>=4.)dragged=YES;
+            if(dragged){
+                cfg.panX+=(dragLast.x-pt.x)/inputScale;
+                cfg.panY+=(pt.y-dragLast.y)/inputScale;
+                dragLast=pt;
+            }
+            if(e.type==NSEventTypeLeftMouseUp){
+                if(!dragged){
+                    cfg.press=1;cfg.paused=0;
+                    clickPoint=dragStart;
+                }
+                tracking=NO;
+            }
         }
         [NSApp sendEvent:e];
     }
@@ -314,8 +359,9 @@ void events(Settings *result,int test){
     }
     [NSApp updateWindows];
     NSSize s=pond.contentView.bounds.size;
-    CGFloat scale=MIN(s.width/1000.,s.height/720.);
-    NSPoint m=pond.mouseLocationOutsideOfEventStream;
+    CGFloat scale=MAX(.001,MIN(s.width/1000.,s.height/720.));
+    NSPoint m=cfg.press?clickPoint:[pond.contentView convertPoint:pond.mouseLocationOutsideOfEventStream fromView:nil];
+    cfg.dragging=tracking;
     cfg.x=(m.x-s.width*.5)/scale+500;cfg.y=(s.height*.5-m.y)/scale+360;
     cfg.desktop=active;
     CGFloat dpi=pond.backingScaleFactor;
