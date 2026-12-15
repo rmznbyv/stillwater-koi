@@ -2,7 +2,7 @@
 
 **An interactive koi pond and live wallpaper for Apple silicon Macs.** Move your pointer to send ripples across the water, click to feed the fish, drag to explore the pond, or let the pond swim behind your desktop icons.
 
-**[Download v4.0.0 DMG for macOS · Apple silicon](https://github.com/rmznbyv/stillwater-koi/releases/download/v4.0.0/Stillwater-Koi-v4.0.0-macOS-arm64.dmg)** · [Release notes and SHA-256 checksum](https://github.com/rmznbyv/stillwater-koi/releases/tag/v4.0.0)
+**[Download v5.0.0 DMG for macOS · Apple silicon](https://github.com/rmznbyv/stillwater-koi/releases/download/v5.0.0/Stillwater-Koi-v5.0.0-macOS-arm64.dmg)** · [Release notes and SHA-256 checksum](https://github.com/rmznbyv/stillwater-koi/releases/tag/v5.0.0)
 
 ![Koi and lily pads rendered in green, cyan, and amber ASCII characters](assets/ascii-pro.png)
 
@@ -14,6 +14,7 @@
 
 - **Seven art styles.** Choose Cinematic, ASCII Pro, Pixel Art, Japanese Ink, Watercolor, Neon, or Minimal Zen.
 - **Seven garden themes.** Explore Sakura Garden, Emerald Forest, Moonlight, Autumn Kyoto, Winter Silence, Cyber Zen, and Bioluminescence. Themes set the season and lighting, and you can change the art style independently.
+- **Continuous 2D to 3D camera.** Shift-drag from the classic top view down through the water. The koi flex along the same simulated spine in both views, with banking turns and head-first dives.
 - **A living pond.** Keep up to 30 fish, tune the water, sun, and wind, and turn on procedural ambience. The day-night cycle can follow your Mac’s clock.
 - **Window, full screen, or wallpaper.** Press **W** to move the pond behind your desktop icons, then click **Koi ↗** in the menu bar to bring it back.
 
@@ -58,6 +59,7 @@ On first launch, you’ll see Sakura Garden in Cinematic style with five fish, o
 | **M** | Toggle audio between muted and 50%. |
 | **Space** | Pause or resume the simulation. |
 | **F** | Toggle full screen. |
+| **Shift + left drag** | Drag up to tilt the pond and dive, down to return to the top view, or sideways to orbit. Release to hold the current angle. |
 | **W** or **⌘D** | Toggle wallpaper mode. Use **Koi ↗** in the macOS menu bar to restore the window. |
 | **Esc** | Close settings if open. Press again to quit. |
 
@@ -129,8 +131,8 @@ The [raylib license](raylib-LICENSE.txt) covers the bundled raylib audio depende
 Push a version tag of the form `vMAJOR.MINOR.PATCH`. The macOS release workflow runs the tests and Clippy on an Apple silicon runner, then publishes the drag-and-drop DMG and its SHA-256 checksum to GitHub Releases.
 
 ```sh
-git tag v4.0.1
-git push origin v4.0.1
+git tag v5.0.1
+git push origin v5.0.1
 ```
 
 Run **macOS release** manually from the **Actions** tab to test packaging. A manual run stores the DMG and checksum as workflow artifacts without publishing a release.

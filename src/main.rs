@@ -1,6 +1,6 @@
 mod audio;
 mod pond;
-use pond::{H, HEIGHT, Point, Pond, W, WIDTH};
+use pond::{FishGeometry, H, HEIGHT, Point, Pond, W, WIDTH};
 use std::{
     ffi::{CString, c_char},
     io::{self, Write},
@@ -32,6 +32,8 @@ struct Settings {
     wind_now: f32,
     pan_x: f32,
     pan_y: f32,
+    orbit_x: f32,
+    tilt_y: f32,
     dragging: i32,
 }
 unsafe extern "C" {
@@ -43,6 +45,8 @@ unsafe extern "C" {
         params: *const f32,
         steps: i32,
         shift: *const f32,
+        camera: *const f32,
+        fish: *const f32,
         raw: *mut u8,
     ) -> bool;
     fn readFish(data: *mut f64, capacity: i32) -> i32;
@@ -59,7 +63,8 @@ fn main() -> io::Result<()> {
     let mode = args.next().unwrap_or_default();
     let smoke = mode == "--smoke";
     let demo = mode == "--demo";
-    let raw = demo || mode == "--raw";
+    let prototype_raw = mode == "--3d-raw";
+    let raw = demo || mode == "--raw" || prototype_raw;
     let frames = if raw || smoke {
         args.next()
             .and_then(|s| s.parse().ok())
@@ -82,7 +87,12 @@ fn main() -> io::Result<()> {
         style: args.next().and_then(|s| s.parse().ok()).unwrap_or(0),
         ..Default::default()
     };
-    let code = CString::new(include_str!("garden.metal")).unwrap();
+    let code = CString::new(concat!(
+        include_str!("garden.metal"),
+        "\n",
+        include_str!("prototype.metal")
+    ))
+    .unwrap();
     if !unsafe {
         startGarden(
             code.as_ptr(),
@@ -129,6 +139,10 @@ fn main() -> io::Result<()> {
     let mut wet = 0f32;
     let mut moon = 0f32;
     let mut drawn = 0;
+    let mut orbit = 0_f32;
+    let mut tilt = 0_f32;
+    let mut smoke_tilt = 0.;
+    let mut fish_geometry: [FishGeometry; 30] = [[[0.; 4]; 17]; 30];
     for i in 0..frames {
         let now = Instant::now();
         let dt = if raw {
@@ -149,6 +163,13 @@ fn main() -> io::Result<()> {
             if smoke && i == 67 {
                 assert_eq!(cfg.desktop, 0);
             }
+            tilt = (tilt + cfg.tilt_y / 480.).clamp(0., 1.);
+            if tilt < 0.0001 {
+                tilt = 0.;
+                orbit = 0.;
+            } else {
+                orbit -= cfg.orbit_x * 0.004;
+            }
             camera[0] += f64::from(cfg.pan_x);
             camera[1] += f64::from(cfg.pan_y);
             // Move the view in whole water-grid cells so GPU ripples can be copied exactly.
@@ -163,6 +184,12 @@ fn main() -> io::Result<()> {
                     ),
                     123 => assert_eq!(view, [0., 0.], "Reverse drag should return to the start"),
                     126 => assert_eq!(cfg.press, 1, "Click should feed"),
+                    130 => {
+                        assert!((0.5..1.).contains(&tilt) && view == [0., 0.] && cfg.press == 0);
+                        smoke_tilt = tilt;
+                    }
+                    133 => assert_eq!(tilt, smoke_tilt, "Released camera should hold its angle"),
+                    134 => assert!(tilt < 0.001, "Reverse Shift drag should return to top view"),
                     _ => {}
                 }
             }
@@ -171,7 +198,8 @@ fn main() -> io::Result<()> {
                 cursor.x = -1.;
             }
             let p = Point::new(cfg.x, cfg.y);
-            if cfg.desktop == 0
+            if tilt == 0.
+                && cfg.desktop == 0
                 && (cfg.dragging == 0 || cfg.press != 0)
                 && (0.0..1000.).contains(&p.x)
                 && (0.0..720.).contains(&p.y)
@@ -227,6 +255,7 @@ fn main() -> io::Result<()> {
             1 => 0.,
             2 => 1.,
             3 if cfg.precip >= 0. => cfg.precip,
+            _ if prototype_raw => 0.85,
             _ => ((t * 0.053 - 1.).sin() * 2.3 - 1.12).clamp(0., 1.),
         };
         let blend = if i == 0 {
@@ -261,6 +290,24 @@ fn main() -> io::Result<()> {
         } else {
             audio = None;
         }
+        if prototype_raw {
+            let progress = i as f32 / frames.saturating_sub(1).max(1) as f32;
+            tilt = ((progress - 0.18) / 0.64).clamp(0., 1.);
+            orbit = tilt * 0.45;
+        }
+        let depth = if cfg.desktop == 0 { tilt } else { 0. };
+        let fish_count = if depth > 0. {
+            pond.fish_geometry(&mut fish_geometry)
+        } else {
+            0
+        };
+        let blend = (depth / 0.14).clamp(0., 1.);
+        let view_3d = [
+            depth,
+            orbit,
+            fish_count as f32,
+            blend * blend * (3. - 2. * blend),
+        ];
         pond.render(&mut atlas, day, wind, view);
         let food = pond.food.unwrap_or(Point::new(-1., -1.));
         let params = [
@@ -288,6 +335,8 @@ fn main() -> io::Result<()> {
                 params.as_ptr(),
                 steps,
                 [shift.x * 0.5, shift.y * 0.5].as_ptr(),
+                view_3d.as_ptr(),
+                fish_geometry.as_ptr().cast(),
                 if raw {
                     rgba.as_mut_ptr()
                 } else {

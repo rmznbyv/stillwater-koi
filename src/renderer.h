@@ -2,8 +2,10 @@
 #import <QuartzCore/CAMetalLayer.h>
 static id<MTLDevice> gpu;
 static id<MTLCommandQueue> queue;
-static id<MTLTexture> atlas,scene,field,other,forceMap,output;
-static id<MTLComputePipelineState> propagate,shiftWaves,shade,finish;
+static id<MTLBuffer> fishBuffer;
+static const NSUInteger fishStride=17*4*sizeof(float);
+static id<MTLTexture> atlas,scene,diveScene,field,other,forceMap,output;
+static id<MTLComputePipelineState> propagate,shiftWaves,shade,finish,prototypeScene;
 static CAMetalLayer *surface;
 static id<MTLTexture> texture(int w,int h,MTLPixelFormat format){
     MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:w height:h mipmapped:NO];
@@ -29,10 +31,14 @@ static bool startGPU(const char *code,NSView *view){
     shiftWaves=pipeline(lib,@"shiftWaves");
     shade=pipeline(lib,@"pondScene");
     finish=pipeline(lib,@"finish");
-    if(!propagate||!shiftWaves||!shade||!finish)return false;
+    prototypeScene=pipeline(lib,@"prototypeScene");
+    if(!propagate||!shiftWaves||!shade||!finish||!prototypeScene)return false;
     queue=[gpu newCommandQueue];
+    fishBuffer=[gpu newBufferWithLength:30*fishStride options:MTLResourceStorageModeShared];
+    if(!fishBuffer)return false;
     atlas=texture(500,720,MTLPixelFormatRGBA8Unorm);
     scene=texture(1250,900,MTLPixelFormatRGBA8Unorm);
+    diveScene=texture(1250,900,MTLPixelFormatRGBA8Unorm);
     field=texture(500,360,MTLPixelFormatRG32Float);
     other=texture(500,360,MTLPixelFormatRG32Float);
     forceMap=texture(500,360,MTLPixelFormatR32Float);
@@ -58,7 +64,7 @@ static void runPass(id<MTLCommandBuffer> cmd,id<MTLComputePipelineState> pipelin
     [enc endEncoding];
 }
 // Shared input textures are reused only after the previous command buffer completes.
-bool renderFrame(const void *pixels,const float *forces,const float *params,int steps,const float *shift,void *raw){
+bool renderFrame(const void *pixels,const float *forces,const float *params,int steps,const float *shift,const float *camera,const float *fish,void *raw){
  @autoreleasepool {
     id<CAMetalDrawable> drawable=[surface nextDrawable];
     id<MTLTexture> dest=raw?output:drawable.texture;
@@ -70,14 +76,28 @@ bool renderFrame(const void *pixels,const float *forces,const float *params,int 
         runPass(cmd,shiftWaves,@[field,other],shift,2,500,360);
         id<MTLTexture> tmp=field;field=other;other=tmp;
     }
-    static unsigned tick;
     for(int i=0;i<steps;i++){
-        float info[]={++tick,params[4]==3?0:params[3],i==0?1:0,0};
-        runPass(cmd,propagate,@[field,other,forceMap],info,4,500,360);
+        float forceScale=i==0?1:0;
+        runPass(cmd,propagate,@[field,other,forceMap],&forceScale,1,500,360);
         id<MTLTexture> tmp=field;field=other;other=tmp;
     }
-    runPass(cmd,shade,@[atlas,field,scene],params,16,1250,900);
-    runPass(cmd,finish,@[scene,dest],params,16,(int)dest.width,(int)dest.height);
+    if(camera[3]<1.f)runPass(cmd,shade,@[atlas,field,scene],params,16,1250,900);
+    id<MTLTexture> image=scene;
+    if(camera[0]>0){
+        id<MTLComputeCommandEncoder> enc=[cmd computeCommandEncoder];
+        [enc setComputePipelineState:prototypeScene];
+        [enc setTexture:diveScene atIndex:0];
+        [enc setTexture:atlas atIndex:1];
+        [enc setTexture:scene atIndex:2];
+        [enc setBytes:params length:16*sizeof(float) atIndex:0];
+        [enc setBytes:camera length:4*sizeof(float) atIndex:1];
+        memcpy(fishBuffer.contents,fish,(NSUInteger)camera[2]*fishStride);
+        [enc setBuffer:fishBuffer offset:0 atIndex:2];
+        [enc dispatchThreads:MTLSizeMake(1250,900,1) threadsPerThreadgroup:MTLSizeMake(16,8,1)];
+        [enc endEncoding];
+        image=diveScene;
+    }
+    runPass(cmd,finish,@[image,dest],params,16,(int)dest.width,(int)dest.height);
     if(drawable)[cmd presentDrawable:drawable];
     [cmd commit];[cmd waitUntilCompleted];
     if(cmd.error){NSLog(@"%@",cmd.error);return false;}

@@ -18,6 +18,34 @@ float valueNoise(float2 p){
 float clouds(float2 p){
  return .52*valueNoise(p)+.28*valueNoise(p*2.13)+.14*valueNoise(p*4.61)+.06*valueNoise(p*9.);
 }
+float daylightBeam(float2 world,float time){
+ return exp(-pow(abs((world.x-.47*world.y-272.-92.*sin(.12*time))/242.),2.))
+        *(1.-.78*clamp(world.y/size.y,0.,1.));
+}
+float3 pondLighting(float3 color,float day,float gold,float sky){
+ color*=mix(float3(.42,.61,.91),float3(1.),day);
+ color*=mix(float3(1.),float3(1.29,1.03,.72),gold);
+ return color+float3(.091,.025,.112)*4.*day*(1.-day)*(.42+sky);
+}
+float3 moonReflection(float2 world,float day){
+ float moon=length(world-float2(384.,143.));
+ return float3(.49,.72,.96)*(1.-day)*(.36*exp(-moon*.019)+.49*(1.-smoothstep(26.,34.,moon)));
+}
+struct PondStone {
+ float2 center;
+ float width;
+ float height;
+ float3 color;
+};
+PondStone pondStone(float2 cell){
+ float width=22.+42.*hash(cell+11.);
+ return {
+  (cell+.5)*200.+(float2(hash(cell),hash(cell+4.))-.5)*60.,
+  width,
+  width*(.35+.35*hash(cell+28.)),
+  mix(float3(.22,.28,.25),float3(.48,.43,.34),hash(cell+8.))
+ };
+}
 
 float4 sampleLayer(texture2d<float> atlas,float2 p,float h){
  float2 uv=clamp(p/size,.002,.998);
@@ -30,17 +58,13 @@ float oval(float2 p,float2 r){return 1.-smoothstep(.72,1.,length(p/r));}
 kernel void propagate(texture2d<float,access::read> src [[texture(0)]],
  texture2d<float,access::write> dst [[texture(1)]],
  texture2d<float,access::read> force [[texture(2)]],
- constant float4& stepInfo [[buffer(0)]],uint2 g [[thread_position_in_grid]]){
+ constant float& forceScale [[buffer(0)]],uint2 g [[thread_position_in_grid]]){
  uint2 hi=uint2(499,359);
  float2 hv=src.read(g).xy;
  uint2 a=max(g,uint2(1))-1,b=min(hi,g+1);
  float lap=src.read(uint2(a.x,g.y)).x+src.read(uint2(b.x,g.y)).x+
  src.read(uint2(g.x,a.y)).x+src.read(uint2(g.x,b.y)).x-4.*hv.x;
- float impulse=force.read(g).r*stepInfo.z;
- // Use integer noise for rare drops. Float hashes quantize tiny probabilities to zero.
- uint rnd=g.x+g.y*500u+uint(stepInfo.x)*180000u;
- rnd^=rnd>>16; rnd*=0x7feb352du; rnd^=rnd>>15; rnd*=0x846ca68bu; rnd^=rnd>>16;
- if(float(rnd)<70000.*stepInfo.y)impulse-=.87;
+ float impulse=force.read(g).r*forceScale;
  float edge=smoothstep(0.,9.,float(min(min(g.x,g.y),min(hi.x-g.x,hi.y-g.y))));
  float v=(hv.y+.32*lap+impulse-.003*hv.x)*mix(.79,.97,edge);
  dst.write(float4((hv.x+v)*.998,v,0,1),g);
@@ -52,6 +76,45 @@ kernel void shiftWaves(texture2d<float,access::read> src [[texture(0)]],
  float4 water=float4(0);
  if(all(source>=0)&&all(source<int2(src.get_width(),src.get_height())))water=src.read(uint2(source));
  dst.write(water,g);
+}
+struct RainSurface {
+ float2 slope;
+ float ring;
+ float splash;
+};
+RainSurface rainSurface(float2 world,float time,float wet){
+ RainSurface rain={float2(0),0.,0.};
+ const float spacing=30.;
+ float2 base=floor(world/spacing);
+ float chance=wet*(.12+.83*wet);
+ float reach=mix(11.,22.,wet);
+ // Even with jitter, rings can only reach this cell and its immediate neighbors.
+ for(int y=-1;y<=1;y++){
+ for(int x=-1;x<=1;x++){
+ float2 cell=base+float2(x,y);
+ float clock=time*(.9+.6*hash(cell+19.))+hash(cell+7.);
+ float age=fract(clock);
+ if(age>.62)continue;
+ float2 event=cell+floor(clock)*float2(13.17,37.31);
+ float2 center=(cell+.5)*spacing+(float2(hash(event),hash(event+3.))-.5)*20.;
+ float2 delta=world-center;
+ if(dot(delta,delta)>=reach*reach||hash(event+71.)>=chance)continue;
+ float radius=length(delta);
+ float strength=mix(.38,.7,wet)+.3*hash(event+27.);
+ float fade=1.-smoothstep(.12,.62,age);
+ float front=1.+age/.62*(reach-2.5)*mix(.72,1.,strength);
+ float offset=radius-front;
+ float crest=1.-smoothstep(.2,1.45,abs(offset));
+ float trough=1.-smoothstep(.2,1.25,abs(offset+1.7));
+ float contact=(1.-smoothstep(.0,.09,age))*(1.-smoothstep(0.,3.2,radius));
+ rain.slope+=delta/max(radius,.8)*strength*(fade*(crest-trough)*.45+contact*.85);
+ rain.ring+=crest*fade*strength*smoothstep(0.,.035,age);
+ float lift=clamp(age/.15,0.,1.);
+ float splashSize=mix(.75,1.2,strength);
+ float2 spray=float2(abs(delta.x)-lift*4.5*splashSize,delta.y+lift*(1.-lift)*15.*splashSize);
+ rain.splash+=strength*(1.-lift)*oval(spray,float2(1.35,1.65)*splashSize);
+ }}
+ return rain;
 }
 kernel void pondScene(texture2d<float> atlas [[texture(0)]],texture2d<float> waves [[texture(1)]],
  texture2d<float,access::write> out [[texture(2)]],constant Params& params [[buffer(0)]],uint2 gid [[thread_position_in_grid]]){
@@ -76,7 +139,11 @@ kernel void pondScene(texture2d<float> atlas [[texture(0)]],texture2d<float> wav
  waves.sample(linearSampler,uv+dy).r-waves.sample(linearSampler,uv-dy).r);
  float2 wave=waves.sample(linearSampler,uv).rg;
  float ring=min(.8,length(grad)*1.16+abs(wave.y)*.39)*params.controls.x;
+ RainSurface rain={float2(0),0.,0.};
+ if(wet>.01&&snow<.5)rain=rainSurface(world,t,wet);
+ ring+=rain.ring*.24*params.controls.x;
  slope=(slope*(.24+.52*params.controls.z)+grad*3.2)*params.controls.x;
+ float2 reflectionSlope=slope+rain.slope*params.controls.x;
  float2 q=p+slope*1.65;
  float2 ground=q+params.display.yz;
  float bed=clouds(ground*.009);
@@ -87,9 +154,13 @@ kernel void pondScene(texture2d<float> atlas [[texture(0)]],texture2d<float> wav
  float3 col=mix(float3(.063,.22,.185),float3(.012,.095,.121),depth);
  col+=float3(.108,.126,.091)*smoothstep(.39,.72,stones)*(.25+moss)*(1.-depth*.7);
  col+=float3(.056,.15,.054)*smoothstep(.54,.84,moss)*(1.-depth);
+ PondStone rock=pondStone(floor(ground/200.));
+ float2 rockUV=(ground-rock.center)/float2(rock.width,rock.width*.77);
+ float rockMask=1.-smoothstep(.90,1.,length(rockUV));
+ col=mix(col,rock.color*(.51-.12*rockUV.x-.10*rockUV.y+.21*moss),rockMask*.78);
  float canopy=clouds(ground*.012+float2(t*.035,t*-.018));
- float sky=clouds((ground+slope*4.)*.018+float2(.04*t,.02*t));
- float beam=exp(-pow(abs((world.x-.47*world.y-272.-92.*sin(.12*t))/242.),2.))*(1.-.78*clamp(worldUV.y,0.,1.));
+ float sky=clouds((ground+reflectionSlope*4.)*.018+float2(.04*t,.02*t));
+ float beam=daylightBeam(world,t);
  float sun=params.controls.y*beam*smoothstep(.26,.75,canopy)*1.65;
  float caustic=pow(max(0.,1.-abs(slope.x*.41+slope.y*.24)),5.);
  float3 shine=mix(float3(.48,1.,.95),float3(1.,.79,.34),gold);
@@ -98,20 +169,21 @@ kernel void pondScene(texture2d<float> atlas [[texture(0)]],texture2d<float> wav
  float shade=0.;
  for(int i=0;i<5;i++){
  float2 off=float2(cos(float(i)*2.51),sin(float(i)*2.51))*5.;
- shade+=layer(q-float2(16,24)+off,0.).a*.088+layer(p-float2(7,11)+off,1.).a*.12;
+ shade+=layer(q-float2(16,24)+off*1.6,0.).a*.071
+       +layer(q-float2(8,13)+off*1.8,1.).a*.104;
  }
  col*=1.-shade;
  float4 fish=layer(q,0.);
- col=mix(col,fish.rgb*(.76+.32*sun+.14*caustic),fish.a);
+ col=mix(col,fish.rgb*(.74+.32*sun+.14*caustic),fish.a);
  float mirror=smoothstep(.42,.85,sky)*(.12+.81*sun);
- float glitter=smoothstep(1.21,1.91,slope.x*.62+slope.y*.53)*(.14+sun);
+ float glitter=smoothstep(1.21,1.91,dot(reflectionSlope,float2(.62,.53)))*(.14+sun);
  col+=shine*((mirror*.49+glitter*.64)*(1.-.72*fish.a)+ring*.58);
  col*=.78+.36*canopy;
  col+=shine*sun*(.08+.19*sky);
 
  // Rippled reflection of hanging branches and drifting clouds.
  float canopyMask=((1.-smoothstep(0.,.54,worldUV.y))*smoothstep(-.35,0.,worldUV.y))*smoothstep(.36,.68,canopy);
- col=mix(col,float3(.013,.078,.083),canopyMask*.38+layer(p+float2(32,18)+slope*6.,1.).a*.18);
+ col=mix(col,float3(.013,.078,.083),canopyMask*.38+layer(p+float2(32,18)+reflectionSlope*6.,1.).a*.18);
  float2 bp=ground+float2(7.*sin(t+worldUV.y*9.),t*22.);
  float2 bc=floor(bp/137.);
  float2 bd=mod(bp,137.)-30.-float2(hash(bc),hash(bc+4.))*77.;
@@ -119,22 +191,13 @@ kernel void pondScene(texture2d<float> atlas [[texture(0)]],texture2d<float> wav
  float bubble=abs(length(bd)-br);
  col+=float3(.58,.87,.91)*(.29+.2*sin(t+bc.y))*exp(-bubble*1.7)*smoothstep(.55,.91,hash(bc+1.));
  col+=.57*oval(bd+br*.55,float2(1.25))*smoothstep(.55,.91,hash(bc+1.));
- if(wet>.01&&snow<.5){
- float2 spray=mod(world,55.)-27.;
- float age=fract(t*1.7+hash(floor(world/55.)));
- float2 drop=float2(abs(spray.x)-age*16.,spray.y+age*(1.-age)*42.);
- col+=wet*(1.-age)*oval(drop,float2(1.3,1.8));
- }
+ col+=float3(.65,.83,.90)*rain.splash*.64;
  float4 leaf=layer(p,1.);
  float3 green=mix(leaf.rgb,leaf.rgb*float3(1.63,.74,.41),fall);
  green=mix(green,green*float3(.53,.87,1.04)+.23*smoothstep(.5,.81,moss),snow);
  col=mix(col,green*(.63+.52*canopy+.59*sun),leaf.a);
- col*=mix(float3(.42,.61,.91),float3(1.),day);
- col*=mix(float3(1.),float3(1.29,1.03,.72),gold);
- float dusk=4.*day*(1.-day);
- col+=float3(.091,.025,.112)*dusk*(.42+sky);
- float moon=length(ground+4.*slope-float2(384.,143.));
- col+=float3(.49,.72,.96)*(1.-day)*(1.-leaf.a)*(.36*exp(-moon*.019)+.49*(1.-smoothstep(26.,34.,moon)));
+ col=pondLighting(col,day,gold,sky);
+ col+=moonReflection(ground+4.*reflectionSlope,day)*(1.-leaf.a);
  col+=float3(.28,.53,.91)*(1.-day)*beam*(mirror+glitter)*(.58-.37*fish.a);
  col=mix(col,col*float3(.74,.88,1.)+.024,wet);
  col*=1.08-.77*dot(uv-.5,uv-.5);
@@ -157,10 +220,15 @@ kernel void pondScene(texture2d<float> atlas [[texture(0)]],texture2d<float> wav
  col=mix(col,mix(float3(1.,.56,.63),float3(1.,.52,.12),fall),oval(petal,float2(6.,3.))*.85*(.4+.6*day));
  }
  if(wet>.01&&snow<.5){
- float2 streak=float2(world.x+world.y*.15,world.y-t*565.);
+ float tilt=clamp(params.controls.z*.24,-.65,.65);
+ float2 streak=float2(world.x-world.y*tilt,world.y-t*565.);
  float2 id=floor(streak/float2(52.,109.));
- float2 line=mod(streak,float2(52.,109.))-float2(4.,12.)-float2(hash(id),hash(id+3.))*float2(44.,85.);
- col+=float3(.58,.8,.9)*wet*.29*oval(line,float2(.94,10.));
+ float chance=wet*(.32+.68*wet);
+ if(hash(id+23.)<chance){
+ float2 line=mod(streak,float2(52.,109.))-float2(4.,19.)-float2(hash(id),hash(id+3.))*float2(44.,71.);
+ float length=mix(4.,15.,wet)*mix(.65,1.2,hash(id+11.));
+ col+=float3(.58,.8,.9)*mix(.16,.29,wet)*oval(line,float2(mix(.65,1.05,wet),length));
+ }
  }
  if(snow>.5){
  float2 flake=world+float2(12.*sin(t+worldUV.y*6.),-t*(31.+wet*43.));

@@ -116,6 +116,10 @@ impl Fish {
             p.y += dy;
         }
     }
+    fn swim_depth(&self, time: f32) -> f32 {
+        0.96 - 0.44 * (0.5 + 0.5 * (time * 0.35 + self.kind as f32 * 2. - 1.5).sin()).powi(4)
+    }
+
     fn swim(&mut self, t: f32, dt: f32, heads: &[Point], food: Option<Point>) {
         let k = self.kind as f32;
         let p = self.trail[0];
@@ -151,7 +155,7 @@ impl Fish {
         };
         self.speed += (speed - self.speed) * dt * 2.;
         self.beat += dt * (1.3 + self.speed * 0.031);
-        self.depth = 0.96 - 0.44 * (0.5 + 0.5 * (t * 0.35 + k * 2. - 1.5).sin()).powi(4);
+        self.depth = self.swim_depth(t);
         self.trail[0] = Point::new(
             (p.x + dt * self.speed * self.angle.cos())
                 .clamp(-FISH_MARGIN, WATER_WIDTH + FISH_MARGIN),
@@ -482,6 +486,9 @@ impl Branch {
     }
 }
 
+// One motion vector followed by 16 spine points, matching PondFish in Metal.
+pub type FishGeometry = [[f32; 4]; 17];
+
 // The upper atlas holds submerged fish, the lower atlas floating foliage.
 pub struct Pond {
     fish: Vec<Fish>,
@@ -529,6 +536,33 @@ impl Pond {
                 *f = Fish::new(i)
             }
         }
+    }
+    pub fn fish_geometry(&self, output: &mut [FishGeometry; 30]) -> usize {
+        for (fish, row) in self.fish.iter().zip(output) {
+            let length = fish.length * 0.01;
+            let time = phase(self.time, 0.35) / 0.35;
+            let head = fish.spine[0];
+            let shoulder = fish.spine[3];
+            let middle = fish.spine[6];
+            let front = Point::new(head.x - shoulder.x, head.y - shoulder.y);
+            let rear = Point::new(shoulder.x - middle.x, shoulder.y - middle.y);
+            let turn =
+                (rear.x * front.y - rear.y * front.x).atan2(rear.x * front.x + rear.y * front.y);
+            let bank = (turn * 0.7).clamp(-0.42, 0.42);
+            row[0] = [length, fish.beat, fish.speed, bank];
+            for (index, (point, vertex)) in fish.spine.iter().zip(&mut row[1..]).enumerate() {
+                // Depth changes reach the tail after the head has started to pitch.
+                let u = index as f32 / 15.;
+                let depth = fish.swim_depth(time - u * 0.82);
+                *vertex = [
+                    (point.x - WATER_WIDTH * 0.5) * 0.01,
+                    -1.65 + 0.91 * depth,
+                    (point.y - WATER_HEIGHT * 0.5) * 0.01,
+                    0.,
+                ];
+            }
+        }
+        self.fish.len()
     }
     pub fn save(&self) -> Vec<f64> {
         let mut v = vec![self.time];
@@ -660,6 +694,7 @@ impl Pond {
                     let from = index * 90;
                     for f in &self.fish {
                         let m = f.length * 0.23;
+                        let water_tint = ((0.96 - f.depth) / 0.44).clamp(0., 1.) * 0.58;
                         for y in from.max(((f.min.y - m) * 0.5) as usize)
                             ..(from + 90).min(((f.max.y + m) * 0.5) as usize)
                         {
@@ -673,7 +708,9 @@ impl Pond {
                                     let alpha = (c[0].max(c[1]).max(c[2]) / 174.)
                                         .clamp(0.38, 1.)
                                         .min(f.depth);
-                                    put(band, x, y - from, c.map(|v| v / alpha), alpha);
+                                    let pigment =
+                                        mix(c.map(|v| v / alpha), [31., 87., 93.], water_tint);
+                                    put(band, x, y - from, pigment, alpha);
                                 }
                             }
                         }
@@ -778,10 +815,21 @@ mod tests {
     fn panning_moves_fish_food_and_rings_with_the_water() {
         let mut pond = Pond::new();
         pond.step(0.);
+        let mut before = [[[0.; 4]; 17]; 30];
+        assert_eq!(pond.fish_geometry(&mut before), 3);
         pond.touch(Point::new(30., 60.), true);
         let head = pond.fish[0].trail[0];
         let tail = pond.fish[0].spine[15];
         pond.shift_view(Point::new(80., -40.));
+        let mut after = [[[0.; 4]; 17]; 30];
+        assert_eq!(pond.fish_geometry(&mut after), 3);
+        for (previous, current) in before.iter().zip(&after).take(3) {
+            for (a, b) in previous[1..].iter().zip(&current[1..]) {
+                assert!((b[0] - (a[0] - 0.8)).abs() < 0.001);
+                assert_eq!(a[1], b[1]);
+                assert!((b[2] - (a[2] + 0.4)).abs() < 0.001);
+            }
+        }
         assert!(pond.fish[0].trail[0].distance(Point::new(head.x - 80., head.y + 40.)) < 0.001);
         assert!(pond.fish[0].spine[15].distance(Point::new(tail.x - 80., tail.y + 40.)) < 0.001);
         assert!(pond.food.unwrap().distance(Point::new(-50., 100.)) < 0.001);
