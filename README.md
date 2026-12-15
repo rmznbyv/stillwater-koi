@@ -2,7 +2,7 @@
 
 **An interactive koi pond and live wallpaper for Apple silicon Macs.** Move your pointer to send ripples across the water, click to feed the fish, or let the pond swim behind your desktop icons.
 
-**[Download v4.0.0 for macOS · Apple silicon](https://github.com/rmznbyv/stillwater-koi/releases/download/v4.0.0/Stillwater-Koi-v4.0.0-macOS-arm64.zip)** · [Release notes and SHA-256 checksum](https://github.com/rmznbyv/stillwater-koi/releases/tag/v4.0.0)
+**[Download v4.0.0 DMG for macOS · Apple silicon](https://github.com/rmznbyv/stillwater-koi/releases/download/v4.0.0/Stillwater-Koi-v4.0.0-macOS-arm64.dmg)** · [Release notes and SHA-256 checksum](https://github.com/rmznbyv/stillwater-koi/releases/tag/v4.0.0)
 
 ![Koi and lily pads rendered in green, cyan, and amber ASCII characters](assets/ascii-pro.png)
 
@@ -19,7 +19,7 @@
 
 ## Install on macOS
 
-Download the ZIP above, extract it, and drag **Stillwater Koi.app** into **Applications**. Open the app and press **Tab** for settings. The download is self-contained and requires no Rust, Homebrew, or Xcode installation.
+Open the downloaded DMG and drag **Stillwater Koi.app** onto the **Applications** shortcut. Eject the disk image, then open Stillwater Koi from **Applications**. Press **Tab** for settings. The download is self-contained and requires no Rust, Homebrew, or Xcode installation.
 
 The release targets Apple silicon and was tested on an Apple M2 running macOS 27.0. The app uses an ad-hoc signature. The release lacks Apple notarization, so macOS may show a warning on first launch. [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445)
 
