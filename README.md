@@ -2,6 +2,8 @@
 
 **An interactive koi pond and live wallpaper for Apple silicon Macs.** Move your pointer to send ripples across the water, click to feed the fish, or let the pond swim behind your desktop icons.
 
+**[Download v4.0.0 for macOS · Apple silicon](https://github.com/rmznbyv/stillwater-koi/releases/download/v4.0.0/Stillwater-Koi-v4.0.0-macOS-arm64.zip)** · [Release notes and SHA-256 checksum](https://github.com/rmznbyv/stillwater-koi/releases/tag/v4.0.0)
+
 ![Koi and lily pads rendered in green, cyan, and amber ASCII characters](assets/ascii-pro.png)
 
 *ASCII Pro rendering in the Emerald Forest theme. Press **A** to cycle through styles.*
@@ -15,9 +17,13 @@
 - **A living pond.** Keep up to 30 fish, tune the water, sun, and wind, and turn on procedural ambience. The day-night cycle can follow your Mac’s clock.
 - **Window, full screen, or wallpaper.** Press **W** to move the pond behind your desktop icons, then click **Koi ↗** in the menu bar to bring it back.
 
-## Build and run on macOS
+## Install on macOS
 
-The app was verified on an Apple M2 running macOS 27.0. Intel Macs and older macOS versions have yet to be verified.
+Download the ZIP above, extract it, and drag **Stillwater Koi.app** into **Applications**. Open the app and press **Tab** for settings. The download is self-contained and requires no Rust, Homebrew, or Xcode installation.
+
+The release targets Apple silicon and was tested on an Apple M2 running macOS 27.0. The app uses an ad-hoc signature. The release lacks Apple notarization, so macOS may show a warning on first launch. [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445)
+
+## Build and run on macOS
 
 Install Rust 1.85 or later, Homebrew, and the Xcode Command Line Tools. Run `xcode-select --install` if the Command Line Tools are missing, then let the installer finish. [Rust](https://rustup.rs/) · [Homebrew](https://brew.sh/)
 
