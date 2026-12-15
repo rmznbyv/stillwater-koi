@@ -26,7 +26,11 @@
 
 ## Install on macOS
 
-Open the downloaded DMG and drag **Stillwater Koi.app** onto the **Applications** shortcut. Eject the disk image, then open Stillwater Koi from **Applications**. Press **Tab** for settings. The download is self-contained and requires no Rust, Homebrew, or Xcode installation.
+1. Download the [Apple silicon DMG](https://github.com/rmznbyv/stillwater-koi/releases/download/v4.0.0/Stillwater-Koi-v4.0.0-macOS-arm64.dmg) and open it.
+2. Drag **Stillwater Koi.app** onto the **Applications** shortcut and wait for the copy to finish.
+3. Eject the disk image in Finder and open **Stillwater Koi** from **Applications**. Press **Tab** to open settings.
+
+The DMG includes everything needed to run the app. Rust, Homebrew, and Xcode are only needed when building from source.
 
 The release targets Apple silicon and was tested on an Apple M2 running macOS 27.0. The app uses an ad-hoc signature. The release lacks Apple notarization, so macOS may show a warning on first launch. [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445)
 
@@ -54,13 +58,15 @@ On first launch, you’ll see Sakura Garden in Cinematic style with five fish, o
 | **Tab** or **H** | Toggle settings. Drag the panel by its header to move it. |
 | **Pointer movement** or **left click** | Create ripples. A click also drops food. |
 | **Left drag** | Pan across the pond in window or full-screen mode. Explore in any direction and return to the same foliage. |
-| **A** / **S** | Cycle through art styles or seasons. |
-| **N** / **R** | Toggle moonlight or switch between clear and wet weather. |
+| **Shift + left drag** | Drag up to tilt the pond and dive, down to return to the top view, or sideways to orbit. Release to hold the current angle. |
+| **A** | Cycle through art styles. |
+| **S** | Cycle through seasons. |
+| **N** | Toggle moonlight. |
+| **R** | Switch between clear and wet weather. |
 | **M** | Toggle audio between muted and 50%. |
 | **Space** | Pause or resume the simulation. |
 | **F** | Toggle full screen. |
-| **Shift + left drag** | Drag up to tilt the pond and dive, down to return to the top view, or sideways to orbit. Release to hold the current angle. |
-| **W** or **⌘D** | Toggle wallpaper mode. Use **Koi ↗** in the macOS menu bar to restore the window. |
+| **W** or **⌘ + D** | Toggle wallpaper mode. Use **Koi ↗** in the macOS menu bar to restore the window. |
 | **Esc** | Close settings if open. Press again to quit. |
 
 ## Weather and saved settings
