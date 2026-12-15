@@ -1,0 +1,96 @@
+name: macOS release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    outputs:
+      asset: ${{ steps.version.outputs.asset }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set package version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            version=v0.0.0
+          else
+            version="$GITHUB_REF_NAME"
+          fi
+          if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Use a version tag such as v4.0.1."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "asset=Stillwater-Koi-$version-macOS-arm64.dmg" >> "$GITHUB_OUTPUT"
+
+      - name: Install build dependencies
+        run: |
+          test "$(uname -m)" = arm64
+          brew install raylib
+          echo "RAYLIB_LIB=$(brew --prefix raylib)/lib" >> "$GITHUB_ENV"
+          rustup update stable
+          rustup default stable
+          rustup component add clippy
+
+      - name: Run tests and Clippy
+        run: |
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Build the DMG and SHA-256 checksum
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./scripts/package-dmg.sh "$VERSION"
+
+      - name: Store the tested package
+        uses: actions/upload-artifact@v6
+        with:
+          name: stillwater-koi-macos
+          if-no-files-found: error
+          path: |
+            dist/${{ steps.version.outputs.asset }}
+            dist/${{ steps.version.outputs.asset }}.sha256
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: stillwater-koi-macos
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ASSET: ${{ needs.build.outputs.asset }}
+        run: |
+          sha256sum -c "$ASSET.sha256"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256"
+          else
+            gh release create "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" \
+              --verify-tag --generate-notes --title "Stillwater Koi $GITHUB_REF_NAME"
+          fi

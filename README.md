@@ -122,3 +122,14 @@ For offline capture on a Metal-capable Mac, `--raw 30 12 0` advances the simulat
 ## Third-party notice
 
 The [raylib license](raylib-LICENSE.txt) covers the bundled raylib audio dependency. The project source has no separate license specified.
+
+## Publish a release
+
+Push a version tag of the form `vMAJOR.MINOR.PATCH`. The macOS release workflow runs the tests and Clippy on an Apple silicon runner, then publishes the drag-and-drop DMG and its SHA-256 checksum to GitHub Releases.
+
+```sh
+git tag v4.0.1
+git push origin v4.0.1
+```
+
+Run **macOS release** manually from the **Actions** tab to test packaging. A manual run stores the DMG and checksum as workflow artifacts without publishing a release.
