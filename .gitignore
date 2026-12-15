@@ -1,0 +1,28 @@
+# Build products and macOS app bundles
+/target/
+/dist/
+*.app/
+*.dSYM/
+*.air
+*.metallib
+
+# Local recordings and Finder metadata
+*.mp4
+.DS_Store
+.AppleDouble
+._*
+Thumbs.db
+Desktop.ini
+
+# Local editor and environment settings
+/.idea/
+/.vscode/
+.env
+.env.*
+!.env.example
+*.log
+
+# Standalone simulation test executable
+/pond-tests
+/pond-tests.exe
+/pond-tests.pdb
