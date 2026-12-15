@@ -56,12 +56,14 @@ On first launch, you’ll see Sakura Garden in Cinematic style with five fish, o
 | --- | --- |
 | **Tab** or **H** | Toggle settings. Drag the panel by its header to move it. |
 | **Pointer movement** or **left click** | Create ripples. A click also drops food. |
-| **A** / **S** | Cycle through art styles or seasons. |
-| **N** / **R** | Toggle moonlight or switch between clear and wet weather. |
+| **A** | Cycle through art styles. |
+| **S** | Cycle through seasons. |
+| **N** | Toggle moonlight. |
+| **R** | Switch between clear and wet weather. |
 | **M** | Toggle audio between muted and 50%. |
 | **Space** | Pause or resume the simulation. |
 | **F** | Toggle full screen. |
-| **W** or **⌘D** | Toggle wallpaper mode. Use **Koi ↗** in the macOS menu bar to restore the window. |
+| **W** or **⌘ + D** | Toggle wallpaper mode. Use **Koi ↗** in the macOS menu bar to restore the window. |
 | **Esc** | Close settings if open. Press again to quit. |
 
 ## Weather and saved settings
