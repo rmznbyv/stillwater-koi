@@ -17,6 +17,12 @@
 - **A living pond.** Keep up to 30 fish, tune the water, sun, and wind, and turn on procedural ambience. The day-night cycle can follow your Mac’s clock.
 - **Window, full screen, or wallpaper.** Press **W** to move the pond behind your desktop icons, then click **Koi ↗** in the menu bar to bring it back.
 
+## See the pond in motion
+
+![Silent twelve-second preview of koi swimming as the pond switches through six art styles](assets/pond-demo.webp)
+
+*Cinematic, ASCII Pro, Pixel Art, Japanese Ink, Watercolor, and Neon in the same pond.*
+
 ## Install on macOS
 
 Open the downloaded DMG and drag **Stillwater Koi.app** onto the **Applications** shortcut. Eject the disk image, then open Stillwater Koi from **Applications**. Press **Tab** for settings. The download is self-contained and requires no Rust, Homebrew, or Xcode installation.
