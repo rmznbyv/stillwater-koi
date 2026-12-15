@@ -25,7 +25,11 @@
 
 ## Install on macOS
 
-Open the downloaded DMG and drag **Stillwater Koi.app** onto the **Applications** shortcut. Eject the disk image, then open Stillwater Koi from **Applications**. Press **Tab** for settings. The download is self-contained and requires no Rust, Homebrew, or Xcode installation.
+1. Download the [Apple silicon DMG](https://github.com/rmznbyv/stillwater-koi/releases/download/v4.0.0/Stillwater-Koi-v4.0.0-macOS-arm64.dmg) and open it.
+2. Drag **Stillwater Koi.app** onto the **Applications** shortcut and wait for the copy to finish.
+3. Eject the disk image in Finder and open **Stillwater Koi** from **Applications**. Press **Tab** to open settings.
+
+The DMG includes everything needed to run the app. Rust, Homebrew, and Xcode are only needed when building from source.
 
 The release targets Apple silicon and was tested on an Apple M2 running macOS 27.0. The app uses an ad-hoc signature. The release lacks Apple notarization, so macOS may show a warning on first launch. [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445)
 
